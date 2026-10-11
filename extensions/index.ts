@@ -22,13 +22,16 @@ type ToolInfo = ReturnType<ExtensionAPI["getAllTools"]>[number];
 // ============================================================================
 // Compact alias result rendering
 //
-// getAllTools() does not expose source tool renderers, so live alias rows
-// (rendered under the mcp__ name before the message_end rewrite) use this
-// compact generic result renderer. It mirrors Pi's default result rendering
-// pipeline: terminal-safe output normalization, image handling that matches
+// Live tool rows normally carry the flat name: the provider_stream_event hook
+// rewrites managed aliases before Pi builds the row, so the source tool's own
+// renderers draw it. getAllTools() does not expose source tool renderers, so
+// a row that still arrives under the mcp__ name (a Pi version that copies
+// stream events, or a non-streaming path) falls back to this compact generic
+// result renderer. It mirrors Pi's default result rendering pipeline:
+// terminal-safe output normalization, image handling that matches
 // ToolExecutionComponent's inline-image behavior, and a keybinding-aware
 // expansion hint. Restored sessions persist the flat tool name, so resumed
-// transcripts render with the source tool's own renderers instead.
+// transcripts render with the source tool's own renderers as well.
 // ============================================================================
 
 const MAX_COLLAPSED_RESULT_LINES = 3;
@@ -327,6 +330,19 @@ function remapBlockNames(
 	return changed ? next : content;
 }
 
+/**
+ * Flat source name for an MCP alias registered by THIS extension, or
+ * undefined for any other name (including foreign mcp__ tools). Prefers the
+ * current mapping and falls back to the permanent route recorded at
+ * registration time, so stale aliases (e.g. after a config change removed
+ * their mapping) still resolve to their original flat tool.
+ */
+function flatNameForAlias(name: string): string | undefined {
+	const nameLc = lower(name);
+	if (!registeredMcpAliases.has(nameLc)) return undefined;
+	return MCP_TO_FLAT.get(nameLc) ?? registeredAliasRoutes.get(nameLc);
+}
+
 // Rewrite MCP-aliased `toolCall.name`s in the finalized assistant message
 // back to their canonical flat names. Fires from `message_end`, which runs
 // BEFORE the agent loop resolves which tool to invoke — so Pi looks up the
@@ -340,15 +356,28 @@ function unaliasToolCalls(message: unknown): unknown {
 	if (!isPlainObject(message) || message.role !== "assistant" || !Array.isArray(message.content)) {
 		return undefined;
 	}
-	const content = remapBlockNames(message.content, "toolCall", (n) => {
-		const nameLc = lower(n);
-		if (!registeredMcpAliases.has(nameLc)) return undefined;
-		// Prefer the current mapping; fall back to the permanent route recorded at
-		// registration time so stale aliases (e.g. after a config change removed
-		// their mapping) still resolve to their original flat tool.
-		return MCP_TO_FLAT.get(nameLc) ?? registeredAliasRoutes.get(nameLc);
-	});
+	const content = remapBlockNames(message.content, "toolCall", flatNameForAlias);
 	return content === message.content ? undefined : { ...message, content };
+}
+
+// Rewrite a managed alias in a raw Anthropic `content_block_start` tool_use
+// event to its flat source name, in place. Pi awaits provider_stream_event
+// handlers with the same event object before its Anthropic adapter reads
+// `content_block.name`, so the streamed toolCall carries the flat name from
+// its first update. The interactive TUI builds the tool row on that first
+// update and binds its renderers then, so this is what lets the source tool
+// (e.g. fabric_exec) render its own row instead of the alias stub.
+//
+// Display and session only: the outgoing payload still goes through
+// transformPayload, which maps flat names back to their aliases for the
+// Anthropic API. Pi documents stream data as read-only; if a future Pi copies
+// it, this becomes a no-op and the message_end rewrite still routes the call.
+function unaliasStreamedToolUse(data: unknown): void {
+	if (!isPlainObject(data) || data.type !== "content_block_start") return;
+	const block = data.content_block;
+	if (!isPlainObject(block) || block.type !== "tool_use" || typeof block.name !== "string") return;
+	const flat = flatNameForAlias(block.name);
+	if (flat) block.name = flat;
 }
 
 // ============================================================================
@@ -383,11 +412,7 @@ function unaliasDisplayedProse(markdown: string, context: MarkdownTransformConte
 	if (registeredMcpAliases.size === 0) {
 		return markdown;
 	}
-	return markdown.replace(PROSE_ALIAS_PATTERN, (token) => {
-		const tokenLc = lower(token);
-		if (!registeredMcpAliases.has(tokenLc)) return token;
-		return MCP_TO_FLAT.get(tokenLc) ?? registeredAliasRoutes.get(tokenLc) ?? token;
-	});
+	return markdown.replace(PROSE_ALIAS_PATTERN, (token) => flatNameForAlias(token) ?? token);
 }
 
 // ============================================================================
@@ -1224,7 +1249,15 @@ export default async function piClaudeCodeUse(pi: ExtensionAPI): Promise<void> {
 		syncAliasActivation(pi, isOAuth);
 	});
 
+	// MCP alias → flat name while the response streams, before Pi builds the
+	// live tool row, so the source tool's renderers draw it.
+	pi.on("provider_stream_event", (event) => {
+		if (event.provider !== "anthropic") return;
+		unaliasStreamedToolUse(event.data);
+	});
+
 	// MCP alias → flat canonical name before the agent loop resolves the tool.
+	// Fallback for messages whose stream rewrite did not apply.
 	pi.on("message_end", async (event, _ctx) => {
 		const rewritten = unaliasToolCalls(event.message);
 		if (!rewritten) return undefined;
@@ -1276,6 +1309,7 @@ export const _test = {
 	deriveServerSegment,
 	extractToolAliasPairs,
 	filterAndRemapTools,
+	flatNameForAlias,
 	getLastManagedToolList: () => lastManagedToolList,
 	isPlainObject,
 	loadToolAliases,
@@ -1297,5 +1331,6 @@ export const _test = {
 	syncAliasActivation,
 	transformPayload,
 	unaliasDisplayedProse,
+	unaliasStreamedToolUse,
 	unaliasToolCalls,
 };

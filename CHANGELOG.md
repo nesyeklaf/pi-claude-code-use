@@ -7,6 +7,16 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - fork of 2.2.1
+
+### Changed
+- Rewrite managed MCP aliases to their flat source names in the raw Anthropic `content_block_start` stream event, so Pi creates live tool rows under the flat name and uses the source tool's renderers. Anthropic still receives the aliases. The `message_end` rewrite and the compact alias renderer remain as fallbacks.
+- Share alias resolution between tool-call unaliasing, stream unaliasing, and displayed-prose unaliasing (`flatNameForAlias`).
+- Standalone repository tooling (vitest, tsc, biome) against Pi 1.1.0.
+
+### Known issues
+- Three upstream tests in `__tests__/pi-086.test.ts` fail against Pi 1.1.0 (they pass against 0.86.1): Pi 1.1 emits `tool_addition` blocks with `tool.type: "tool_definition"`, which the transcript remapping does not recognize. Upstream test fixtures also lack the `exposure` field required by Pi 1.1 types.
+
 ## [2.2.1] - 2026-09-20
 
 ### Fixed

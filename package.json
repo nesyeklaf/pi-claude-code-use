@@ -1,7 +1,7 @@
 {
-  "name": "@benvargas/pi-claude-code-use",
-  "version": "2.2.1",
-  "description": "Patch Anthropic OAuth payloads and auto-alias extension tools for Claude Code-style subscription use",
+  "name": "@eysenfalk/pi-claude-code-use",
+  "version": "2.3.0",
+  "description": "Fork of @benvargas/pi-claude-code-use: patch Anthropic OAuth payloads and auto-alias extension tools, while Pi renders tools under their own names",
   "keywords": [
     "pi",
     "pi-package",
@@ -30,13 +30,28 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ben-vargas/pi-packages.git",
-    "directory": "packages/pi-claude-code-use"
+    "url": "git+https://github.com/eysenfalk/pi-claude-code-use.git"
   },
   "author": "Ben Vargas",
   "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/ben-vargas/pi-packages/issues"
+  "homepage": "https://github.com/eysenfalk/pi-claude-code-use",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test"
   },
-  "homepage": "https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-claude-code-use#readme"
+  "devDependencies": {
+    "@biomejs/biome": "2.5.7",
+    "@earendil-works/pi-ai": "^1.1.0",
+    "@earendil-works/pi-coding-agent": "^1.1.0",
+    "@earendil-works/pi-tui": "^1.1.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^4.0.18"
+  },
+  "contributors": [
+    "Falk Eysen"
+  ]
 }
