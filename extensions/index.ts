@@ -1099,6 +1099,11 @@ function registerMcpAliases(pi: ExtensionAPI, opts: { cwd?: string; agentDir?: s
 		pi.registerTool({
 			name: mcpName,
 			label: `MCP ${tool.name}`,
+			// Hidden: never declared and never callable. The payload rename sends
+			// the flat source under this name, and message_end routes calls back,
+			// so the stub only has to exist for routing and rendering. A declarable
+			// alias is listed by codemode as a callable tool whose execute throws.
+			exposure: "hidden",
 			description: tool.description,
 			parameters: tool.parameters,
 			...(tool.promptGuidelines ? { promptGuidelines: tool.promptGuidelines } : {}),
@@ -1164,7 +1169,14 @@ function registerMcpAliases(pi: ExtensionAPI, opts: { cwd?: string; agentDir?: s
  */
 function syncAliasActivation(pi: ExtensionAPI, enableAliases: boolean): void {
 	const activeNames = pi.getActiveTools();
-	const allNames = new Set(pi.getAllTools().map((t) => t.name));
+	// Pi drops hidden tools from the active set, so asking for them would only
+	// reset the loadout on every turn.
+	const allNames = new Set(
+		pi
+			.getAllTools()
+			.filter((t) => t.exposure !== "hidden")
+			.map((t) => t.name),
+	);
 
 	if (enableAliases) {
 		// Determine which aliases should be active based on their flat counterpart being active

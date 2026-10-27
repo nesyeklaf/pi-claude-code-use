@@ -7,6 +7,9 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Register alias tools with `exposure: "hidden"`. A declared alias counted as callable, so `codemode` listed every alias next to its flat source, and a script call to an alias threw. The payload still carries each tool once under its alias. Alias activation sync skips hidden aliases; Pi versions without exposure keep the previous activation behavior.
+
 ## [2.3.0] - fork of 2.2.1
 
 ### Changed

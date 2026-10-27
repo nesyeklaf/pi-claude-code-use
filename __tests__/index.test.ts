@@ -703,6 +703,41 @@ describe("pi-claude-code-use", () => {
 			expect(_test.registeredMcpAliases.has("mcp__exa_mcp__web_search_exa")).toBe(true);
 		});
 
+		it("registers aliases hidden, so codemode does not list the uncallable stubs", () => {
+			const pi = createMockPi();
+			pi.getAllTools.mockReturnValue([
+				{
+					...mockTool("web_search_exa", { path: "/x/node_modules/@benvargas/pi-exa-mcp/extensions/index.ts" }),
+					exposure: "direct" as const,
+				},
+			]);
+
+			registerAliasesIsolated(pi, tempDir);
+
+			expect(pi.registerTool).toHaveBeenCalledWith(
+				expect.objectContaining({ name: "mcp__exa_mcp__web_search_exa", exposure: "hidden" }),
+			);
+		});
+
+		it("does not try to activate hidden aliases", () => {
+			const pi = createMockPi();
+			const flat = {
+				...mockTool("web_search_exa", { path: "/x/node_modules/@benvargas/pi-exa-mcp/extensions/index.ts" }),
+				exposure: "direct" as const,
+			};
+			pi.getAllTools.mockReturnValue([flat]);
+			registerAliasesIsolated(pi, tempDir);
+
+			pi.getAllTools.mockReturnValue([
+				flat,
+				{ ...mockTool("mcp__exa_mcp__web_search_exa"), exposure: "hidden" as const },
+			]);
+			pi.getActiveTools.mockReturnValue(["read", "web_search_exa"]);
+			_test.syncAliasActivation(pi as unknown as ExtensionAPI, true);
+
+			expect(pi.setActiveTools).not.toHaveBeenCalled();
+		});
+
 		describe("alias result rendering", () => {
 			// The renderer consults pi-tui's global terminal capability cache for
 			// image support; restore it after every test. keyHint call/override
