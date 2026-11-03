@@ -1,6 +1,6 @@
 {
   "name": "@eysenfalk/pi-claude-code-use",
-  "version": "2.3.0",
+  "version": "3.1.0",
   "description": "Fork of @benvargas/pi-claude-code-use: patch Anthropic OAuth payloads and auto-alias extension tools, while Pi renders tools under their own names",
   "keywords": [
     "pi",
@@ -44,9 +44,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",
-    "@earendil-works/pi-ai": "^1.1.0",
-    "@earendil-works/pi-coding-agent": "^1.1.0",
-    "@earendil-works/pi-tui": "^1.1.0",
+    "@earendil-works/pi-agent-core": "^1.4.0",
+    "@earendil-works/pi-ai": "^1.4.0",
+    "@earendil-works/pi-coding-agent": "^1.4.0",
+    "@earendil-works/pi-tui": "^1.4.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.5.0",
     "vitest": "^4.0.18"

@@ -7,18 +7,35 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - fork of 3.0.1
+
 ### Changed
-- Register alias tools with `exposure: "hidden"`. A declared alias counted as callable, so `codemode` listed every alias next to its flat source, and a script call to an alias threw. The payload still carries each tool once under its alias. Alias activation sync skips hidden aliases; Pi versions without exposure keep the previous activation behavior.
+- Merge upstream 3.0.1: Pi 1.x inline `tool_definition` handling, `model-only` alias exposure, and the `toolAliasing` switch. Upstream's `model-only` exposure replaces this fork's `hidden` alias registration from the unreleased 2.3.x line.
+- Port streamed tool-call unaliasing onto the `tool-aliases` module: managed aliases in the raw Anthropic `content_block_start` event are rewritten to their flat source names while tool aliasing is enabled.
 
 ## [2.3.0] - fork of 2.2.1
 
 ### Changed
 - Rewrite managed MCP aliases to their flat source names in the raw Anthropic `content_block_start` stream event, so Pi creates live tool rows under the flat name and uses the source tool's renderers. Anthropic still receives the aliases. The `message_end` rewrite and the compact alias renderer remain as fallbacks.
-- Share alias resolution between tool-call unaliasing, stream unaliasing, and displayed-prose unaliasing (`flatNameForAlias`).
 - Standalone repository tooling (vitest, tsc, biome) against Pi 1.1.0.
 
-### Known issues
-- Three upstream tests in `__tests__/pi-086.test.ts` fail against Pi 1.1.0 (they pass against 0.86.1): Pi 1.1 emits `tool_addition` blocks with `tool.type: "tool_definition"`, which the transcript remapping does not recognize. Upstream test fixtures also lack the `exposure` field required by Pi 1.1 types.
+## [3.0.1] - 2026-10-25
+
+### Fixed
+- Turn tool aliasing back on by default. 3.0.0 made it opt-in after live tests with a single synthetic tool, but Anthropic also fingerprints some real flat tool names: `web_search_exa` and `get_code_context_exa` each route OAuth requests to extra usage (`400 You're out of extra usage`), so 3.0.0 broke sessions using pi-exa-mcp. Disable aliasing with `PI_CLAUDE_CODE_USE_TOOL_ALIASES=0` or `"toolAliasing": false` in `pi-claude-code-use.json`; `PI_CLAUDE_CODE_USE_TOOL_ALIASES=1` forces it on.
+
+## [3.0.0] - 2026-10-25
+
+### Changed
+- **Tool aliasing is now opt-in.** *(Superseded by 3.0.1: some flat tool names, such as `web_search_exa`, do route requests to extra usage, so aliasing is on by default again.)* Live tests against Anthropic's OAuth endpoint on 2026-10-25 (Pi 1.4.0) showed the system prompt phrases `pi itself` and `pi packages` are what route requests to extra usage; flat custom tool names are accepted. By default the extension now only rewrites the system prompt and leaves tools, `tool_choice`, transcript tool changes, and tool calls untouched. Enable the previous MCP-alias behavior with `PI_CLAUDE_CODE_USE_TOOL_ALIASES=1` or `"toolAliasing": true` in `pi-claude-code-use.json`; `toolAliases` entries apply only while it is enabled.
+- Split the extension into modules: the prompt rewrite (`extensions/prompt.ts`) and the opt-in aliasing (`extensions/tool-aliases/`: registry, payload transform, rendering, and shared state).
+
+### Fixed
+- Support Pi 1.x inline tool definitions. Pi 1.x keeps the top-level Anthropic tool list fixed and defines tools added mid-conversation by value in `tool_addition` blocks (`tool_definition`). These were not recognized, so flat custom tool names (for example `web_search_exa`) reached the OAuth endpoint without their `mcp__` aliases. Inline definitions now follow the top-level rules: flat tools are renamed to their aliases, flat+alias pairs collapse to one definition using the flat source's schema, and unaliased flat tools are dropped with their cache breakpoint relocated. Removals and `tool_choice` resolve against tools that were only defined inline.
+- Keep same-name inline redefinitions of an already-active tool, which Pi 1.x uses for schema updates, instead of discarding them as redundant additions.
+- Register alias tools with `exposure: "model-only"` (Pi 0.99+). Pi defaulted them to `direct`, which made them callable through `ctx.executeTool()` and listed in codemode, where calls failed in the alias stub. Other tools and codemode scripts now reach only the source tool, with its own output schema. An alias is withdrawn (`hidden`) when its source tool is hidden.
+- Leave out an alias when its source tool is active but Pi left its declaration out of the request, as codemode's `only` mode does for direct tools. Pi does not hide model-only tools, so the alias follows its source here; an alias kept active while its source is inactive remains a user selection and stays declared.
+- Pi 0.86 `tool_reference` additions remain supported. Validated against Pi 1.4.0.
 
 ## [2.2.1] - 2026-09-20
 
