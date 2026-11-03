@@ -1,7 +1,6 @@
 import { keyHint, keyText, type MarkdownTransformContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, getCapabilities, getImageDimensions, imageFallback, Text } from "@earendil-works/pi-tui";
-import { lower } from "../shared.js";
-import { MCP_TO_FLAT, registeredAliasRoutes, registeredMcpAliases } from "./state.js";
+import { flatNameForAlias, registeredMcpAliases } from "./state.js";
 
 // ============================================================================
 // Compact alias result rendering
@@ -201,9 +200,5 @@ export function unaliasDisplayedProse(markdown: string, context: MarkdownTransfo
 	if (registeredMcpAliases.size === 0) {
 		return markdown;
 	}
-	return markdown.replace(PROSE_ALIAS_PATTERN, (token) => {
-		const tokenLc = lower(token);
-		if (!registeredMcpAliases.has(tokenLc)) return token;
-		return MCP_TO_FLAT.get(tokenLc) ?? registeredAliasRoutes.get(tokenLc) ?? token;
-	});
+	return markdown.replace(PROSE_ALIAS_PATTERN, (token) => flatNameForAlias(token) ?? token);
 }

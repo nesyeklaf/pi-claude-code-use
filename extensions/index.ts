@@ -19,6 +19,7 @@ import {
 	reserveAliasName,
 	sanitizeAliasSegment,
 	syncAliasActivation,
+	unaliasStreamedToolUse,
 	unaliasToolCalls,
 } from "./tool-aliases/registry.js";
 import { sanitizeResultText, truncateCodePoints, unaliasDisplayedProse } from "./tool-aliases/render.js";
@@ -96,7 +97,15 @@ export default async function piClaudeCodeUse(pi: ExtensionAPI): Promise<void> {
 		aliasing.syncActivation(model?.provider === "anthropic" && ctx.modelRegistry.isUsingOAuth(model));
 	});
 
+	// MCP alias → flat name while the response streams, before Pi builds the
+	// live tool row, so the source tool's renderers draw it.
+	pi.on("provider_stream_event", (event, ctx) => {
+		if (event.provider !== "anthropic" || !isAliasingEnabled(ctx.cwd)) return;
+		aliasing.unaliasStreamEvent(event.data);
+	});
+
 	// MCP alias → flat canonical name before the agent loop resolves the tool.
+	// Fallback for messages whose stream rewrite did not apply.
 	pi.on("message_end", async (event, ctx) => {
 		if (!isAliasingEnabled(ctx.cwd)) return undefined;
 		const rewritten = aliasing.unaliasMessage(event.message);
@@ -170,5 +179,6 @@ export const _test = {
 	syncAliasActivation,
 	transformPayload,
 	unaliasDisplayedProse,
+	unaliasStreamedToolUse,
 	unaliasToolCalls,
 };

@@ -41,28 +41,21 @@ function tool(name: string): ToolInfo {
 	};
 }
 
-/** `honorsExposure: false` models Pi 0.86: it neither reports nor applies `exposure`, so aliases stay selectable. */
-async function createRuntime({ honorsExposure = true } = {}) {
+async function createRuntime() {
 	const registered = new Map<string, ToolInfo>();
 	let active: string[] = [];
 	const handlers = new Map<string, Handler>();
-	// Like Pi: hidden tools are neither activated on registration nor kept active.
-	const declarable = (name: string) => !honorsExposure || registered.get(name)?.exposure !== "hidden";
 	const addTool = (value: ToolInfo) => {
-		const isNew = !registered.has(value.name);
+		if (!registered.has(value.name)) active.push(value.name);
 		registered.set(value.name, value);
-		if (isNew && declarable(value.name)) active.push(value.name);
 	};
 	const api = {
 		on: (event: string, handler: Handler) => handlers.set(event, handler),
 		registerMarkdownTransformer: vi.fn(),
-		getAllTools: () =>
-			honorsExposure
-				? [...registered.values()]
-				: [...registered.values()].map(({ exposure: _exposure, ...info }) => info as ToolInfo),
+		getAllTools: () => [...registered.values()],
 		getActiveTools: () => active,
 		setActiveTools: (names: string[]) => {
-			active = names.filter(declarable);
+			active = names;
 		},
 		registerTool: (definition: ToolRegistration) => addTool({ ...tool(definition.name), ...definition }),
 	};
@@ -481,8 +474,7 @@ describe("Pi native Anthropic transcript updates", () => {
 		"preserves the history cache breakpoint when a trailing %s tool update disappears",
 		async (kind) => {
 			vi.stubEnv("PI_CLAUDE_CODE_USE_DISABLE_AUTO_ALIAS", kind === "filtered" ? "1" : "0");
-			// Only a Pi that ignores `exposure` lets an alias stay selected without its source.
-			const runtime = await createRuntime({ honorsExposure: kind === "filtered" });
+			const runtime = await createRuntime();
 			const context: Context = {
 				messages: [
 					{ role: "system", content: "Initial", toolsAdded: runtime.activeTools(), timestamp: 0 },

@@ -74,6 +74,19 @@ export const aliasAssignments = new Map<string, string>();
 /** Permanent record: alias name (lowercase) → flat source tool name, for every alias this extension registered. Never cleared, so stale aliases keep resolving after config changes. */
 export const registeredAliasRoutes = new Map<string, string>();
 
+/**
+ * Flat source name for an MCP alias registered by THIS extension, or
+ * undefined for any other name (including foreign mcp__ tools). Prefers the
+ * current mapping and falls back to the permanent route recorded at
+ * registration time, so stale aliases (e.g. after a config change removed
+ * their mapping) still resolve to their original flat tool.
+ */
+export function flatNameForAlias(name: string): string | undefined {
+	const nameLc = lower(name);
+	if (!registeredMcpAliases.has(nameLc)) return undefined;
+	return MCP_TO_FLAT.get(nameLc) ?? registeredAliasRoutes.get(nameLc);
+}
+
 /** alias name (lowercase) → source metadata snapshot used at registration, to detect source schema updates. */
 export interface AliasSourceMeta {
 	description: string;

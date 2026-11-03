@@ -11,9 +11,9 @@ import {
 	autoActivatedAliases,
 	CORE_TOOL_NAMES,
 	FLAT_TO_MCP,
+	flatNameForAlias,
 	GENERIC_DIR_NAMES,
 	MAX_TOOL_NAME_LENGTH,
-	MCP_TO_FLAT,
 	refreshAliasMap,
 	registeredAliasRoutes,
 	registeredMcpAliases,
@@ -62,15 +62,28 @@ export function unaliasToolCalls(message: unknown): unknown {
 	if (!isPlainObject(message) || message.role !== "assistant" || !Array.isArray(message.content)) {
 		return undefined;
 	}
-	const content = remapBlockNames(message.content, "toolCall", (n) => {
-		const nameLc = lower(n);
-		if (!registeredMcpAliases.has(nameLc)) return undefined;
-		// Prefer the current mapping; fall back to the permanent route recorded at
-		// registration time so stale aliases (e.g. after a config change removed
-		// their mapping) still resolve to their original flat tool.
-		return MCP_TO_FLAT.get(nameLc) ?? registeredAliasRoutes.get(nameLc);
-	});
+	const content = remapBlockNames(message.content, "toolCall", flatNameForAlias);
 	return content === message.content ? undefined : { ...message, content };
+}
+
+// Rewrite a managed alias in a raw Anthropic `content_block_start` tool_use
+// event to its flat source name, in place. Pi awaits provider_stream_event
+// handlers with the same event object before its Anthropic adapter reads
+// `content_block.name`, so the streamed toolCall carries the flat name from
+// its first update. The interactive TUI builds the tool row on that first
+// update and binds its renderers then, so this is what lets the source tool
+// (e.g. fabric_exec) render its own row instead of the alias stub.
+//
+// Display and session only: the outgoing payload still goes through the
+// payload transform, which maps flat names back to their aliases for the
+// Anthropic API. Pi documents stream data as read-only; if a future Pi copies
+// it, this becomes a no-op and the message_end rewrite still routes the call.
+export function unaliasStreamedToolUse(data: unknown): void {
+	if (!isPlainObject(data) || data.type !== "content_block_start") return;
+	const block = data.content_block;
+	if (!isPlainObject(block) || block.type !== "tool_use" || typeof block.name !== "string") return;
+	const flat = flatNameForAlias(block.name);
+	if (flat) block.name = flat;
 }
 
 // ============================================================================
