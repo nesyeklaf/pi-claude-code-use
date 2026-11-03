@@ -79,6 +79,24 @@ describe("parseUsageHeaders", () => {
 		expect(_test.formatUsageStatus(snapshot as NonNullable<typeof snapshot>)).toBe("Claude 5h 42% · 7d 13%");
 	});
 
+	it("shows only the windows a live response carries", () => {
+		const live = {
+			"anthropic-ratelimit-unified-7d-reset": "1794006000",
+			"anthropic-ratelimit-unified-7d-status": "allowed",
+			"anthropic-ratelimit-unified-7d-utilization": "0.3",
+			"anthropic-ratelimit-unified-fallback-percentage": "0.5",
+			"anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled",
+			"anthropic-ratelimit-unified-overage-status": "rejected",
+			"anthropic-ratelimit-unified-representative-claim": "seven_day",
+			"anthropic-ratelimit-unified-reset": "1794006000",
+			"anthropic-ratelimit-unified-status": "allowed",
+		};
+		const snapshot = _test.parseUsageHeaders(live);
+		expect(snapshot?.fiveHour).toBeUndefined();
+		expect(_test.formatUsageStatus(snapshot as NonNullable<typeof snapshot>)).toBe("Claude 7d 30%");
+		expect(_test.explainExtraUsageError(EXTRA_USAGE, snapshot)).toContain("not used up (7d 30%)");
+	});
+
 	it("ignores responses without unified headers and malformed numbers", () => {
 		expect(_test.parseUsageHeaders({ "content-type": "text/event-stream" })).toBeUndefined();
 		expect(_test.parseUsageHeaders(headers({ "5h-utilization": "n/a" }))).toBeUndefined();
@@ -111,7 +129,7 @@ describe("usage footer", () => {
 		};
 		await runtime.respond(billed);
 		await runtime.respond(billed);
-		expect(runtime.ui.setStatus).toHaveBeenLastCalledWith("claude-code-use", "Claude 5h 100% · 7d ? · EXTRA USAGE");
+		expect(runtime.ui.setStatus).toHaveBeenLastCalledWith("claude-code-use", "Claude 5h 100% · EXTRA USAGE");
 		expect(runtime.ui.notify).toHaveBeenCalledTimes(1);
 		expect(runtime.ui.notify).toHaveBeenCalledWith(expect.stringContaining("extra usage"), "warning");
 		await runtime.respond({ ...billed, reset: String(RESET + 18_000) });

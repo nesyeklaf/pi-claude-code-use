@@ -70,8 +70,16 @@ function isPlanExhausted(snapshot: UsageSnapshot): boolean {
 	);
 }
 
-function percent(window: UsageWindow | undefined): string {
-	return window ? `${Math.round(window.utilization * 100)}%` : "?";
+function percent(window: UsageWindow): string {
+	return `${Math.round(window.utilization * 100)}%`;
+}
+
+/** Anthropic only sends the windows that currently matter, e.g. just 7d. */
+function windowList(snapshot: UsageSnapshot): string[] {
+	const windows: string[] = [];
+	if (snapshot.fiveHour) windows.push(`5h ${percent(snapshot.fiveHour)}`);
+	if (snapshot.sevenDay) windows.push(`7d ${percent(snapshot.sevenDay)}`);
+	return windows;
 }
 
 function clock(unixSeconds: number | undefined): string | undefined {
@@ -84,7 +92,8 @@ function clock(unixSeconds: number | undefined): string | undefined {
 }
 
 export function formatUsageStatus(snapshot: UsageSnapshot): string {
-	const parts = [`Claude 5h ${percent(snapshot.fiveHour)}`, `7d ${percent(snapshot.sevenDay)}`];
+	const windows = windowList(snapshot);
+	const parts = [windows.length > 0 ? `Claude ${windows.join(" · ")}` : "Claude"];
 	if (isServedFromExtraUsage(snapshot)) parts.push("EXTRA USAGE");
 	else if (snapshot.status && snapshot.status !== "allowed") parts.push(snapshot.status);
 	return parts.join(" · ");
@@ -98,8 +107,9 @@ export function explainExtraUsageError(errorMessage: string, snapshot: UsageSnap
 		const claim = snapshot.representativeClaim ? ` (${snapshot.representativeClaim})` : "";
 		return `${NOTE_PREFIX} billing: the Claude subscription window is used up${claim}${reset ? `, it resets ${reset}` : ""}. Anthropic words this as "out of extra usage" because no extra usage is available.`;
 	}
+	const windows = snapshot ? windowList(snapshot) : [];
 	const seen = snapshot
-		? `The plan windows were not used up (5h ${percent(snapshot.fiveHour)}, 7d ${percent(snapshot.sevenDay)}), so`
+		? `The plan windows were not used up${windows.length > 0 ? ` (${windows.join(", ")})` : ""}, so`
 		: "No plan window data was seen yet, but most likely";
 	return `${NOTE_PREFIX} billing: ${seen} Anthropic classified this request as third-party usage. Likely causes are a Pi-identifying phrase in the system prompt or a flat tool name: keep tool aliasing on (PI_CLAUDE_CODE_USE_TOOL_ALIASES, "toolAliasing") and capture the payload with PI_CLAUDE_CODE_USE_DEBUG_LOG=<file>.`;
 }
