@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { rewritePromptText, rewriteSystemField, rewriteSystemPrompts } from "./prompt.js";
 import { isPlainObject, isToolAliasingEnabled, lower } from "./shared.js";
 import { createToolAliasing } from "./tool-aliases/index.js";
@@ -36,6 +36,7 @@ import {
 	registeredAliasRoutes,
 	registeredMcpAliases,
 } from "./tool-aliases/state.js";
+import { createUsageMonitor, explainExtraUsageError, formatUsageStatus, parseUsageHeaders } from "./usage.js";
 
 // ============================================================================
 // Debug logging
@@ -75,8 +76,14 @@ function transformPayload(raw: Record<string, unknown>, options: TransformOption
 // Extension entry point
 // ============================================================================
 
+function isAnthropicOAuth(ctx: ExtensionContext): boolean {
+	const model = ctx.model;
+	return model?.provider === "anthropic" && ctx.modelRegistry.isUsingOAuth(model);
+}
+
 export default async function piClaudeCodeUse(pi: ExtensionAPI): Promise<void> {
 	const aliasing = createToolAliasing(pi);
+	const usage = createUsageMonitor();
 	// Decided per session from the env var and config; resolved on first use when
 	// a hook runs before session_start.
 	let aliasingEnabled: boolean | undefined;
@@ -87,14 +94,18 @@ export default async function piClaudeCodeUse(pi: ExtensionAPI): Promise<void> {
 
 	pi.on("session_start", async (_event, ctx) => {
 		aliasingEnabled = undefined;
+		usage.reset(ctx);
 		if (isAliasingEnabled(ctx.cwd)) aliasing.refresh(ctx.cwd);
 	});
 
 	pi.on("before_agent_start", async (_event, ctx) => {
 		if (!isAliasingEnabled(ctx.cwd)) return;
 		aliasing.refresh(ctx.cwd);
-		const model = ctx.model;
-		aliasing.syncActivation(model?.provider === "anthropic" && ctx.modelRegistry.isUsingOAuth(model));
+		aliasing.syncActivation(isAnthropicOAuth(ctx));
+	});
+
+	pi.on("after_provider_response", (event, ctx) => {
+		if (isAnthropicOAuth(ctx)) usage.onResponse(event.headers, ctx);
 	});
 
 	// MCP alias → flat name while the response streams, before Pi builds the
@@ -106,15 +117,16 @@ export default async function piClaudeCodeUse(pi: ExtensionAPI): Promise<void> {
 
 	// MCP alias → flat canonical name before the agent loop resolves the tool.
 	// Fallback for messages whose stream rewrite did not apply.
+	// Also appends a diagnosis to Anthropic "out of extra usage" errors.
 	pi.on("message_end", async (event, ctx) => {
-		if (!isAliasingEnabled(ctx.cwd)) return undefined;
-		const rewritten = aliasing.unaliasMessage(event.message);
-		return rewritten ? { message: rewritten as typeof event.message } : undefined;
+		let message: unknown = event.message;
+		if (isAliasingEnabled(ctx.cwd)) message = aliasing.unaliasMessage(message) ?? message;
+		if (isAnthropicOAuth(ctx)) message = usage.explainError(message) ?? message;
+		return message === event.message ? undefined : { message: message as typeof event.message };
 	});
 
 	pi.on("before_provider_request", (event, ctx) => {
-		const model = ctx.model;
-		if (model?.provider !== "anthropic" || !ctx.modelRegistry.isUsingOAuth(model)) return undefined;
+		if (!isAnthropicOAuth(ctx)) return undefined;
 		if (!isPlainObject(event.payload)) return undefined;
 
 		const enabled = isAliasingEnabled(ctx.cwd);
@@ -155,13 +167,16 @@ export const _test = {
 	collectToolNames,
 	deriveAliasBase,
 	deriveServerSegment,
+	explainExtraUsageError,
 	extractToolAliasPairs,
 	filterAndRemapTools,
+	formatUsageStatus,
 	getLastManagedToolList: () => activationState.lastManagedToolList,
 	isPlainObject,
 	isToolAliasingEnabled,
 	loadToolAliases,
 	lower,
+	parseUsageHeaders,
 	refreshAliasMap,
 	registerMcpAliases,
 	registeredMcpAliases,

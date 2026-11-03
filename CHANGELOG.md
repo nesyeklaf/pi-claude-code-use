@@ -13,6 +13,10 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merge upstream 3.0.1: Pi 1.x inline `tool_definition` handling, `model-only` alias exposure, and the `toolAliasing` switch. Upstream's `model-only` exposure replaces this fork's `hidden` alias registration from the unreleased 2.3.x line.
 - Port streamed tool-call unaliasing onto the `tool-aliases` module: managed aliases in the raw Anthropic `content_block_start` event are rewritten to their flat source names while tool aliasing is enabled.
 
+### Added
+- Footer status with the Claude subscription windows (`Claude 5h 42% · 7d 13%`), read passively from the `anthropic-ratelimit-unified-*` headers of Anthropic OAuth responses. A warning appears once per window when Anthropic serves a rejected plan limit from paid extra usage.
+- "You're out of extra usage" errors get a diagnosis appended: an exhausted plan window (with its reset time), or a request Anthropic classified as third-party usage while the plan still had room. The note contains "billing", so Pi never retries it.
+
 ## [2.3.0] - fork of 2.2.1
 
 ### Changed

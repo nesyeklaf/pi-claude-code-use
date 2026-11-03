@@ -22,6 +22,8 @@ This applies to both the leading `system` field and Pi's later system messages (
 
 In live tests on 2026-10-25 (Pi 1.4.0), Anthropic routed requests to paid extra usage (`400 You're out of extra usage` when none is available) when the system prompt contained `pi itself` or `pi packages`, or when the request declared certain flat custom tool names: `web_search_exa` and `get_code_context_exa` each triggered it alone, while `firecrawl_scrape`, `firecrawl_map`, and an arbitrary test tool did not. With both the rewrite and aliasing, requests succeeded.
 
+**Subscription usage** (fork, always on) -- reads the `anthropic-ratelimit-unified-*` headers of each Anthropic OAuth response (`after_provider_response`) and shows the 5-hour and 7-day windows in the footer (`Claude 5h 42% · 7d 13%`). When Anthropic reports a rejected plan limit that it still serves from paid extra usage, the footer adds `EXTRA USAGE` and a warning appears once per window. A `You're out of extra usage` error gets a note appended to its message: either the plan window is used up (with its reset time), or the plan still had room and Anthropic classified the request as third-party usage, which points at a Pi phrase or a flat tool name. The note contains "billing", which Pi's retry classifier treats as non-retryable. Nothing is sent and no credentials are read.
+
 Non-OAuth Anthropic usage and non-Anthropic providers are left completely unchanged.
 
 ## Tool Aliasing
